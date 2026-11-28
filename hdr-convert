@@ -1,0 +1,8 @@
+#!/bin/sh
+# hdr-convert: convert Xbox HDR screenshots (.jxr) to 10-bit Rec.2100 PQ HEIC/AVIF.
+DIR="$(cd "$(dirname "$0")" && pwd)"
+if [ ! -d "$DIR/node_modules/jpegxr" ]; then
+  echo "Installing the jpegxr decoder (npm install)..." >&2
+  (cd "$DIR" && npm install --silent) || exit 1
+fi
+exec node "$DIR/src/cli.js" "$@"
