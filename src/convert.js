@@ -35,7 +35,7 @@ function probe(file, points = []) {
  * Returns stats and written paths.
  */
 function convertFrame(frame, outBase, opts = {}) {
-  const { avif = false, maxNits = null, blackPoint = 0, quality = 0.9, avifQuality = 90 } = opts;
+  const { avif = false, png = false, maxNits = null, blackPoint = 0, quality = 0.9, avifQuality = 90 } = opts;
   const { width: w, height: h } = frame;
   const sig = hdr.frameToSignal(frame, { maxNits, blackPoint });
   const written = {};
@@ -49,19 +49,21 @@ function convertFrame(frame, outBase, opts = {}) {
       { stdio: ['ignore', 'ignore', 'pipe'] });
 
     if (avif) {
-      const png = path.join(tmp, 'frame-pq16.png');
-      fs.writeFileSync(png, hdr.pqPNG16(w, h, sig.pq));
+      const pq16 = path.join(tmp, 'frame-pq16.png');
+      fs.writeFileSync(pq16, hdr.pqPNG16(w, h, sig.pq));
       written.avif = `${outBase}.avif`;
       const clli = `${Math.min(65535, Math.round(sig.maxCLL))},${Math.min(65535, Math.round(sig.maxFALL))}`;
       execFileSync('avifenc', [
         '-d', '10', '-y', '444', '-r', 'full', '--cicp', '9/16/9', '--clli', clli,
-        '-q', String(avifQuality), '--ignore-icc', png, written.avif,
+        '-q', String(avifQuality), '--ignore-icc', pq16, written.avif,
       ], { stdio: ['ignore', 'ignore', 'pipe'] });
     }
 
-    written.preview = `${outBase}-sdr-preview.png`;
-    fs.writeFileSync(written.preview, hdr.encodePNG(w, h, hdr.sdrPreview(w, h, sig.nits), 8,
-      [['sRGB', Buffer.from([0])]]));
+    if (png) {
+      written.preview = `${outBase}-sdr-preview.png`;
+      fs.writeFileSync(written.preview, hdr.encodePNG(w, h, hdr.sdrPreview(w, h, sig.nits), 8,
+        [['sRGB', Buffer.from([0])]]));
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

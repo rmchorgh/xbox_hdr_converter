@@ -122,7 +122,7 @@ try {
     ['fixed16-rgb-bgr', fakeDecode('16Fixed', { channels: 3, bgr: true })]]) {
     console.log(`\n== ${name} (${hdr.describeFormat(dec.pixelInfo)}) ==`);
     const frame = hdr.toLinearScRGB(dec);
-    const res = convertFrame(frame, path.join(outDir, name), { avif });
+    const res = convertFrame(frame, path.join(outDir, name), { avif, png: true });
     console.log(`MaxCLL ${res.maxCLL.toFixed(1)} nits, MaxFALL ${res.maxFALL.toFixed(1)} nits`);
     // 16Fixed (s2.13) can only hold values < 4.0, i.e. 320 nits; the sun clips there by format.
     const expectCLL = dec.pixelInfo.bitDepth === '16Fixed' ? 320 : 4000;

@@ -1,5 +1,5 @@
 'use strict';
-// hdr-convert <input-folder> [--out ./out] [--avif] [--black-point N|auto] [--max-nits N] [--force]
+// hdr-convert <input-folder> [--out ./out] [--avif] [--png] [--black-point N|auto] [--max-nits N] [--force]
 
 const fs = require('fs');
 const path = require('path');
@@ -16,10 +16,11 @@ const DEFAULT_BLACK_POINT = 60;
 // --black-point / --max-nits re-converts instead of skipping.
 const MANIFEST = '.hdr-convert.json';
 
-const USAGE = `usage: hdr-convert <input-folder> [--out ./out] [--avif] [--black-point N|auto] [--max-nits N]
+const USAGE = `usage: hdr-convert <input-folder> [--out ./out] [--avif] [--png] [--black-point N|auto] [--max-nits N]
 
   --out DIR            output folder (default: ./out)
   --avif               also write 10-bit AVIF (needs avifenc: brew install libavif)
+  --png                also write an SDR preview PNG (*-sdr-preview.png)
   --max-nits N         hard-limit peak luminance to N nits before encoding (default: no limit)
   --black-point N      remove a raised black floor of N nits, in linear light
                        (default: ${DEFAULT_BLACK_POINT}; 0 = off; auto = estimate per image)
@@ -28,11 +29,12 @@ const USAGE = `usage: hdr-convert <input-folder> [--out ./out] [--avif] [--black
 Files already converted from the same source with the same settings are skipped.`;
 
 function parseArgs(argv) {
-  const o = { out: 'out', avif: false, maxNits: null, blackPoint: DEFAULT_BLACK_POINT, force: false, input: null };
+  const o = { out: 'out', avif: false, png: false, maxNits: null, blackPoint: DEFAULT_BLACK_POINT, force: false, input: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--out') o.out = argv[++i];
     else if (a === '--avif') o.avif = true;
+    else if (a === '--png') o.png = true;
     else if (a === '--force') o.force = true;
     else if (a === '--black-point') {
       const v = argv[++i];
@@ -77,7 +79,7 @@ async function main() {
   for (const [i, file] of files.entries()) {
     const tag = `[${i + 1} of ${files.length}]`;
     const base = path.join(opts.out, path.basename(file, path.extname(file)));
-    const wanted = [`${base}.heic`, `${base}-sdr-preview.png`, ...(opts.avif ? [`${base}.avif`] : [])];
+    const wanted = [`${base}.heic`, ...(opts.avif ? [`${base}.avif`] : []), ...(opts.png ? [`${base}-sdr-preview.png`] : [])];
     const st = fs.statSync(path.join(opts.input, file));
     const key = { ...settings, size: st.size, mtimeMs: Math.round(st.mtimeMs) };
     const prev = manifest[file];

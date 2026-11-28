@@ -4,7 +4,7 @@
 
 - **HEIC** (main output): 10-bit, Rec.2020 primaries, PQ (SMPTE ST 2084), tagged ITU-R BT.2100 PQ
 - **AVIF** (optional, `--avif`): 10-bit 4:4:4, full range, CICP 9/16/9 (BT.2020 / PQ / BT.2020 NCL), with a CLLI box
-- **SDR preview PNG** (`*-sdr-preview.png`): a simple tone-mapped sRGB image for quick comparison. It is only a preview.
+- **SDR preview PNG** (optional, `--png`): `*-sdr-preview.png`, a simple tone-mapped sRGB image for quick comparison. It is only a preview.
 
 Everything runs on your machine. No image is uploaded anywhere.
 
@@ -41,20 +41,21 @@ The Swift helper (`bin/hdrenc`) is compiled automatically on first run.
 ```
 
 ```
-./hdr-convert <input-folder> [--out ./out] [--avif] [--black-point N|auto] [--max-nits N]
+./hdr-convert <input-folder> [--out ./out] [--avif] [--png] [--black-point N|auto] [--max-nits N]
 ```
 
 | Option | Meaning |
 |---|---|
 | `--out DIR` | Output folder (default `./out`) |
 | `--avif` | Also write a 10-bit AVIF |
+| `--png` | Also write an SDR preview PNG |
 | `--max-nits N` | Hard-limit peak luminance to N nits before encoding. Default: no limit |
 | `--black-point N\|auto` | Remove a raised black floor of N nits (default **60**; `0` = off; `auto` = estimate per image from the darkest 0.1% of pixels) |
 | `--force` | Re-convert even if the outputs are up to date (rarely needed) |
 
-`IMG_001.jxr` becomes `IMG_001.heic`, `IMG_001.avif` and `IMG_001-sdr-preview.png`. The tool shows `[3 of 12]`-style progress and each image's MaxCLL/MaxFALL. A file that fails to decode is reported and skipped, and a summary is printed at the end (the exit code is 1 if anything failed).
+`IMG_001.jxr` becomes `IMG_001.heic` (plus `IMG_001.avif` with `--avif` and `IMG_001-sdr-preview.png` with `--png`). The tool shows `[3 of 12]`-style progress and each image's MaxCLL/MaxFALL. A file that fails to decode is reported and skipped, and a summary is printed at the end (the exit code is 1 if anything failed).
 
-A file is skipped only if it was already converted from the same source with the same settings. If you change `--black-point` or `--max-nits`, or add `--avif`, just run the command again and the files are re-converted.
+A file is skipped only if it was already converted from the same source with the same settings. If you change `--black-point` or `--max-nits`, or add `--avif` or `--png`, just run the command again and the files are re-converted.
 
 ## How it works
 
