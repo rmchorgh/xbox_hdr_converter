@@ -49,7 +49,7 @@ The Swift helper (`bin/hdrenc`) is compiled automatically on first run.
 | `--out DIR` | Output folder (default `./out`) |
 | `--avif` | Also write a 10-bit AVIF |
 | `--max-nits N` | Hard-limit peak luminance to N nits before encoding. Default: no limit |
-| `--black-point N\|auto` | Remove a raised black floor of N nits (default **40**; `0` = off; `auto` = estimate per image from the darkest 0.1% of pixels) |
+| `--black-point N\|auto` | Remove a raised black floor of N nits (default **55**; `0` = off; `auto` = estimate per image from the darkest 0.1% of pixels) |
 | `--suffix S` | Append S to output file names, e.g. `-bp30`, to compare settings side by side |
 | `--force` | Re-convert files whose outputs already exist (by default they are skipped) |
 
@@ -79,7 +79,9 @@ The conversion for scRGB input:
 
 Xbox HDR captures come out with a raised black floor. In the GTA VI sample, the darkest objects in the scene (tyres, the grille, the shadow under the car) are stored at about 45–60 nits, and almost nothing is below about 40 nits. The console's own SDR rendering shows the same veil, so this is in the saved file, not caused by decoding. It looks like a bug in how the capture is saved.
 
-By default `hdr-convert` subtracts 40 nits in linear light and rescales so that 10,000 nits stays fixed; a 1939-nit highlight ends up at about 1907 nits. This is a deliberate correction, not a pure conversion. Use `--black-point 0` to get the stored signal unchanged. The default of 40 is provisional, pending a visual comparison on an HDR phone.
+By default `hdr-convert` subtracts 55 nits in linear light and rescales so that 10,000 nits stays fixed; a 1939-nit highlight ends up at about 1894 nits. This is a deliberate correction, not a pure conversion. Use `--black-point 0` to get the stored signal unchanged.
+
+The default of 55 was chosen by eye. A series from 0 to 55 nits was viewed on an HDR iPhone, and 55 was the closest match to how the game looks in play. It has only been checked against this one capture.
 
 ### Supported pixel formats
 

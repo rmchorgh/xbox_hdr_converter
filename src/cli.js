@@ -9,7 +9,8 @@ const { convertFrame, ensureHelper, hasAvifenc } = require('./convert');
 
 // Xbox captures come out with a raised black floor (darkest objects ~40-60
 // nits). This much is removed by default; --black-point 0 disables it.
-const DEFAULT_BLACK_POINT = 40;
+// 55 was picked by comparing a 0-55 series on an HDR iPhone against the game.
+const DEFAULT_BLACK_POINT = 55;
 
 const USAGE = `usage: hdr-convert <input-folder> [--out ./out] [--avif] [--max-nits N]
                    [--black-point N|auto] [--suffix S] [--force]
