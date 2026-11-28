@@ -1,0 +1,28 @@
+# Local test data and outputs
+samples/
+out/
+
+# Image files (never commit real screenshots)
+*.jxr
+*.heic
+*.avif
+*.png
+# ...except synthetic example images under docs/
+!docs/*.png
+
+# Dependencies
+node_modules/
+
+# Swift build output and compiled helper binary
+.build/
+bin/
+
+# Logs and local environment
+*.log
+.env
+
+# macOS
+.DS_Store
+
+# Claude Code local settings
+.claude/settings.local.json
