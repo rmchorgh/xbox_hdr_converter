@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const hdr = require('./hdr');
+const { analyzeIcc } = require('./jxrmeta');
 const { convertFrame, ensureHelper, hasAvifenc } = require('./convert');
 
 const USAGE = `usage: hdr-convert <input-folder> [--out ./out] [--avif] [--max-nits N] [--force]
@@ -61,7 +62,7 @@ async function main() {
       const t0 = Date.now();
       const bytes = new Uint8Array(fs.readFileSync(path.join(opts.input, file)));
       const img = codec.decode(bytes);
-      const frame = hdr.toLinearScRGB(img);
+      const frame = hdr.toFrame(img, analyzeIcc(bytes));
       const r = convertFrame(frame, base, opts);
       console.log(`${tag} ${file}: ${frame.width}x${frame.height}, ${frame.format} -> ` +
         `${Object.values(r.written).map((p) => path.basename(p)).join(', ')} ` +

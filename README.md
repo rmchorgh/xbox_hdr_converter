@@ -76,12 +76,15 @@ The conversion for scRGB input:
 
 | JPEG XR format | Handling |
 |---|---|
+| **`RGB101010` (32 bpp, 10-bit integer) + embedded ICC "Rec2020 ST.2084"** (what the Xbox writes) | Already Rec.2020 PQ code values: passed through unchanged, only the bit depth changes (10-bit → float → 10-bit) |
 | RGB/RGBA `32Float`, `16Float` (half), `16Fixed`, `32Fixed` | Treated as linear scRGB and converted as above |
-| Anything else (8/16-bit integer, `RGB101010`, CMYK, gray...) | Refused with an error that names the format |
+| Anything else (8/16-bit integer, `RGB101010` without a PQ profile, CMYK, gray...) | Refused with an error that names the format |
 
-Integer JPEG XR formats carry no transfer-function tag, so the tool refuses them instead of guessing whether they hold PQ, sRGB or something else. If your screenshots turn out to use one of these formats, please open an issue with the format name the tool prints.
+JPEG XR pixel formats carry no transfer-function tag. For `RGB101010` the tool reads the ICC profile from the JXR container (tag `0x8773`). It accepts PQ only when the profile's description names ST 2084/PQ **and** its matrix columns are BT.2020. jxrlib packs the channels as R = bits 0–9, G = bits 10–19, B = bits 20–29.
 
-**Pixel formats confirmed on real Xbox samples: none yet.** No sample screenshots were available when this was built, so every check so far used synthetic data. Run the tool on your own `.jxr` files: it prints each file's format, and you can add it here.
+The tone curve inside the Xbox's ICC profile is not the pure ST 2084 curve (at 0.5 it gives 0.055 where PQ gives 0.009). It appears to be a DisplayCAL rendering curve meant for SDR colour-managed apps. The pixel values themselves are treated as true PQ, which matches what the console outputs over HDMI.
+
+**Pixel format confirmed on a real Xbox sample** (GTA VI photo mode, 1920×1080): `RGB101010`, no alpha, ICC "Rec2020 ST.2084". MaxCLL was 1939 nits and MaxFALL 219 nits. In the HEIC, the pixels sampled from 105 to 1922 nits came back within 2.2 ten-bit code values of the source (AVIF: within 6). Apple's own HDR→SDR rendering of the HEIC (`sips`) matches the tool's SDR preview. That means the file carries the decoded data faithfully. It does not show what the HDR looks like on a real HDR screen.
 
 ## Verification
 
@@ -111,7 +114,8 @@ A terminal can't show HDR, so nobody has seen these files on an HDR screen yet. 
 
 ## Limitations
 
-- **Not yet tested on real Xbox `.jxr` files.** The decode path uses `jpegxr` (whose author reports HDR float screenshots decode correctly), but only synthetic data has been checked here.
+- **Tested on one real Xbox capture** (1080p, `RGB101010`). 4K captures and other games or modes haven't been seen yet. The float scRGB path has only been tested with synthetic data.
+- **The SDR preview of HDR captures can look flat.** Xbox HDR captures put mid-tones at about 100–200 nits, which a simple SDR preview shows as light grey. Judge the HEIC on an HDR display, not the preview.
 - **HEIC has no MaxCLL/MaxFALL metadata.** Core Image's HEIF10 writer has no option for content light level info. The values are printed and are written into the AVIF only.
 - **HEIC YCbCr matrix.** Apple's encoder writes `MatrixCoefficients = BT.709` with BT.2020 primaries and PQ transfer. This is valid and decodes correctly (see the round-trip numbers above), but it is not the BT.2020 NCL matrix.
 - **Lossy compression.** HEIC uses quality 0.9 and AVIF uses `-q 90`. Expect errors of about 1–2 ten-bit code values. Neither is lossless.

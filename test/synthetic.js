@@ -77,6 +77,20 @@ try {
   check(false, 'RGB101010 integer format refused');
 } catch (e) { check(/unsupported JPEG XR pixel format: RGB 10,/.test(e.message), `RGB101010 refused: "${e.message.slice(0, 70)}..."`); }
 
+// RGB101010 (Xbox format): refused without a PQ ICC profile, passed through with one.
+{
+  const px = new Uint8Array(8); const dv = new DataView(px.buffer);
+  dv.setUint32(0, 100 | (200 << 10) | (842 << 20), true); dv.setUint32(4, 1023 | (0 << 10) | (512 << 20), true);
+  const img = { width: 2, height: 1, bytes: px, pixelInfo: { channels: 3, colorFormat: 'RGB', bitDepth: '10', bitsPerPixel: 32, hasAlpha: false, bgr: false } };
+  let msg = ''; try { hdr.toFrame(img, { pq: false, description: null }); } catch (e) { msg = e.message; }
+  check(/without a Rec\.2020 ST 2084 ICC profile/.test(msg), 'RGB101010 without PQ ICC refused');
+  const f = hdr.toFrame(img, { pq: true, description: 'Rec2020 ST.2084', primaries: 'bt2020' });
+  const codes = Array.from(f.pq, (v) => Math.round(v * 1023));
+  check(f.kind === 'pq2020' && codes.join() === '100,200,842,1023,0,512', `RGB101010 unpack R=bits0-9 G=10-19 B=20-29: ${codes}`);
+  const sig = hdr.pq2020ToSignal(f, { maxNits: 1000 });
+  check(Math.abs(sig.maxCLL - 1000) < 0.5 && Math.abs(sig.pq[0] - 100 / 1023) < 1e-7, 'PQ pass-through unchanged below --max-nits, clamped above');
+}
+
 // Real decoder rejects garbage cleanly.
 (async () => {
   const codec = await require('jpegxr')();

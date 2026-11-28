@@ -30,13 +30,14 @@ function probe(file, points = []) {
 }
 
 /**
- * frame: { width, height, scrgb: Float32Array (linear scRGB RGB) }
+ * frame: from hdr.toFrame: { kind: 'scrgb', scrgb } (linear scRGB RGB) or
+ *        { kind: 'pq2020', pq } (Rec.2020 PQ code values 0..1, RGB).
  * Returns stats and written paths.
  */
 function convertFrame(frame, outBase, opts = {}) {
   const { avif = false, maxNits = null, quality = 0.9, avifQuality = 90 } = opts;
   const { width: w, height: h } = frame;
-  const sig = hdr.scrgbToPQ2020(frame, { maxNits });
+  const sig = hdr.frameToSignal(frame, { maxNits });
   const written = {};
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hdr-convert-'));
   try {

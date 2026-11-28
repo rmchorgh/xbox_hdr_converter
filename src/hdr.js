@@ -72,7 +72,48 @@ function toLinearScRGB(img) {
     out[p * 3 + 1] = Number.isFinite(g) ? g : 0;
     out[p * 3 + 2] = Number.isFinite(b) ? b : 0;
   }
-  return { width: w, height: h, scrgb: out, format: describeFormat(pi) };
+  return { kind: 'scrgb', width: w, height: h, scrgb: out, format: describeFormat(pi) };
+}
+
+/**
+ * 32bpp RGB101010 integer (what Xbox writes). jxrlib packs R in bits 0-9,
+ * G in 10-19, B in 20-29 (R/B swapped when the BGR flag is set). JPEG XR has
+ * no transfer tag, so this is only accepted when the embedded ICC profile
+ * says Rec.2020 + ST 2084 (see jxrmeta.analyzeIcc); the values are then PQ
+ * code values and are passed through unchanged.
+ */
+function fromRGB101010PQ(img) {
+  const { width: w, height: h } = img;
+  const dv = new DataView(img.bytes.buffer, img.bytes.byteOffset, img.bytes.byteLength);
+  if (img.bytes.length < w * h * 4) throw new Error('decoded buffer too small');
+  const out = new Float32Array(w * h * 3);
+  const [rs, bs] = img.pixelInfo.bgr ? [20, 0] : [0, 20];
+  for (let p = 0; p < w * h; p++) {
+    const v = dv.getUint32(p * 4, true);
+    out[p * 3] = ((v >>> rs) & 1023) / 1023;
+    out[p * 3 + 1] = ((v >>> 10) & 1023) / 1023;
+    out[p * 3 + 2] = ((v >>> bs) & 1023) / 1023;
+  }
+  return { kind: 'pq2020', width: w, height: h, pq: out, format: describeFormat(img.pixelInfo) };
+}
+
+/**
+ * Pick the interpretation for a decoded image. `icc` is the result of
+ * jxrmeta.analyzeIcc on the source file bytes.
+ */
+function toFrame(img, icc = {}) {
+  const pi = img.pixelInfo;
+  if (pi.colorFormat === 'RGB' && pi.bitDepth === '10' && pi.bitsPerPixel === 32 && pi.channels === 3) {
+    if (!icc.pq) {
+      throw new Error(`unsupported JPEG XR pixel format: ${describeFormat(pi)} without a Rec.2020 ST 2084 ICC profile ` +
+        `(embedded profile: ${icc.description ? `"${icc.description}", primaries ${icc.primaries}` : 'none'}). ` +
+        'Refusing to guess the transfer function.');
+    }
+    const f = fromRGB101010PQ(img);
+    f.format += `, ICC "${icc.description}" (Rec.2020 PQ)`;
+    return f;
+  }
+  return toLinearScRGB(img);
 }
 
 // ---------- Color math ----------
@@ -133,6 +174,40 @@ function scrgbToPQ2020(frame, { maxNits = null } = {}) {
     pq[p * 4 + 3] = 1;
   }
   return { pq, nits, maxCLL, maxFALL: n ? sumMax / n : 0 };
+}
+
+/**
+ * Rec.2020 PQ input: pass the code values through. Only pixels above
+ * --max-nits are changed (clamped in nits and re-encoded).
+ */
+function pq2020ToSignal(frame, { maxNits = null } = {}) {
+  const n = frame.width * frame.height;
+  const src = frame.pq;
+  const pq = new Float32Array(n * 4);
+  const nits = new Float32Array(n * 3);
+  const limit = maxNits && maxNits > 0 ? Math.min(maxNits, 10000) : 10000;
+  const limitPQ = pqEncode(limit);
+  let maxCLL = 0, sumMax = 0;
+  for (let p = 0; p < n; p++) {
+    let mx = 0;
+    for (let c = 0; c < 3; c++) {
+      let e = src[p * 3 + c];
+      if (e > limitPQ) e = limitPQ;
+      const l = pqDecode(e);
+      pq[p * 4 + c] = e;
+      nits[p * 3 + c] = l;
+      if (l > mx) mx = l;
+    }
+    pq[p * 4 + 3] = 1;
+    if (mx > maxCLL) maxCLL = mx;
+    sumMax += mx;
+  }
+  return { pq, nits, maxCLL, maxFALL: n ? sumMax / n : 0 };
+}
+
+/** Frame (scrgb or pq2020) -> PQ signal + stats. */
+function frameToSignal(frame, opts) {
+  return frame.kind === 'pq2020' ? pq2020ToSignal(frame, opts) : scrgbToPQ2020(frame, opts);
 }
 
 // ---------- SDR preview tone map ----------
@@ -241,6 +316,6 @@ function pqPNG16(width, height, pqRGBA) {
 }
 
 module.exports = {
-  toLinearScRGB, scrgbToPQ2020, pqEncode, pqDecode, sdrPreview, encodePNG, pqPNG16,
+  toLinearScRGB, toFrame, fromRGB101010PQ, scrgbToPQ2020, pq2020ToSignal, frameToSignal, pqEncode, pqDecode, sdrPreview, encodePNG, pqPNG16,
   describeFormat, M709_2020, SCRGB_NITS, halfTable,
 };
