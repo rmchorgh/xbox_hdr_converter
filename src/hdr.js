@@ -76,8 +76,10 @@ function toLinearScRGB(img) {
 }
 
 /**
- * 32bpp RGB101010 integer (what Xbox writes). jxrlib packs R in bits 0-9,
- * G in 10-19, B in 20-29 (R/B swapped when the BGR flag is set). JPEG XR has
+ * 32bpp RGB101010 integer (what Xbox writes). The decoded words hold B in
+ * bits 0-9, G in 10-19, R in 20-29 (confirmed against the console's own
+ * rendering of a real capture; the inverse is assumed when the BGR flag is
+ * set). JPEG XR has
  * no transfer tag, so this is only accepted when the embedded ICC profile
  * says Rec.2020 + ST 2084 (see jxrmeta.analyzeIcc); the values are then PQ
  * code values and are passed through unchanged.
@@ -87,7 +89,7 @@ function fromRGB101010PQ(img) {
   const dv = new DataView(img.bytes.buffer, img.bytes.byteOffset, img.bytes.byteLength);
   if (img.bytes.length < w * h * 4) throw new Error('decoded buffer too small');
   const out = new Float32Array(w * h * 3);
-  const [rs, bs] = img.pixelInfo.bgr ? [20, 0] : [0, 20];
+  const [rs, bs] = img.pixelInfo.bgr ? [0, 20] : [20, 0];
   for (let p = 0; p < w * h; p++) {
     const v = dv.getUint32(p * 4, true);
     out[p * 3] = ((v >>> rs) & 1023) / 1023;

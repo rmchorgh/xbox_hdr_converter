@@ -86,9 +86,9 @@ try {
   check(/without a Rec\.2020 ST 2084 ICC profile/.test(msg), 'RGB101010 without PQ ICC refused');
   const f = hdr.toFrame(img, { pq: true, description: 'Rec2020 ST.2084', primaries: 'bt2020' });
   const codes = Array.from(f.pq, (v) => Math.round(v * 1023));
-  check(f.kind === 'pq2020' && codes.join() === '100,200,842,1023,0,512', `RGB101010 unpack R=bits0-9 G=10-19 B=20-29: ${codes}`);
+  check(f.kind === 'pq2020' && codes.join() === '842,200,100,512,0,1023', `RGB101010 unpack R=bits20-29 G=10-19 B=0-9: ${codes}`);
   const sig = hdr.pq2020ToSignal(f, { maxNits: 1000 });
-  check(Math.abs(sig.maxCLL - 1000) < 0.5 && Math.abs(sig.pq[0] - 100 / 1023) < 1e-7, 'PQ pass-through unchanged below --max-nits, clamped above');
+  check(Math.abs(sig.maxCLL - 1000) < 0.5 && Math.abs(sig.pq[2] - 100 / 1023) < 1e-7, 'PQ pass-through unchanged below --max-nits, clamped above');
 }
 
 // Real decoder rejects garbage cleanly.

@@ -80,7 +80,7 @@ The conversion for scRGB input:
 | RGB/RGBA `32Float`, `16Float` (half), `16Fixed`, `32Fixed` | Treated as linear scRGB and converted as above |
 | Anything else (8/16-bit integer, `RGB101010` without a PQ profile, CMYK, gray...) | Refused with an error that names the format |
 
-JPEG XR pixel formats carry no transfer-function tag. For `RGB101010` the tool reads the ICC profile from the JXR container (tag `0x8773`). It accepts PQ only when the profile's description names ST 2084/PQ **and** its matrix columns are BT.2020. jxrlib packs the channels as R = bits 0–9, G = bits 10–19, B = bits 20–29.
+JPEG XR pixel formats carry no transfer-function tag. For `RGB101010` the tool reads the ICC profile from the JXR container (tag `0x8773`). It accepts PQ only when the profile's description names ST 2084/PQ **and** its matrix columns are BT.2020. In the decoded 32-bit words, B is in bits 0–9, G in bits 10–19 and R in bits 20–29. This was confirmed by comparing against the console's own rendering of a real capture: the opposite order swaps red and blue.
 
 The tone curve inside the Xbox's ICC profile is not the pure ST 2084 curve (at 0.5 it gives 0.055 where PQ gives 0.009). It appears to be a DisplayCAL rendering curve meant for SDR colour-managed apps. The pixel values themselves are treated as true PQ, which matches what the console outputs over HDMI.
 
