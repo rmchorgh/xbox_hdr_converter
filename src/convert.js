@@ -35,9 +35,9 @@ function probe(file, points = []) {
  * Returns stats and written paths.
  */
 function convertFrame(frame, outBase, opts = {}) {
-  const { avif = false, maxNits = null, quality = 0.9, avifQuality = 90 } = opts;
+  const { avif = false, maxNits = null, blackPoint = 0, quality = 0.9, avifQuality = 90 } = opts;
   const { width: w, height: h } = frame;
-  const sig = hdr.frameToSignal(frame, { maxNits });
+  const sig = hdr.frameToSignal(frame, { maxNits, blackPoint });
   const written = {};
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hdr-convert-'));
   try {
@@ -71,7 +71,7 @@ function convertFrame(frame, outBase, opts = {}) {
   if (info.width !== w || info.height !== h) throw new Error(`HEIC size ${info.width}x${info.height} != ${w}x${h}`);
   if (!info.isPQ) throw new Error(`HEIC is not tagged PQ (color space: ${info.colorSpace})`);
 
-  return { written, maxCLL: sig.maxCLL, maxFALL: sig.maxFALL, pq: sig.pq, nits: sig.nits, heicInfo: info };
+  return { written, blackPoint: sig.blackPoint, maxCLL: sig.maxCLL, maxFALL: sig.maxFALL, pq: sig.pq, nits: sig.nits, heicInfo: info };
 }
 
 module.exports = { convertFrame, ensureHelper, hasAvifenc, probe };

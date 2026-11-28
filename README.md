@@ -49,6 +49,8 @@ The Swift helper (`bin/hdrenc`) is compiled automatically on first run.
 | `--out DIR` | Output folder (default `./out`) |
 | `--avif` | Also write a 10-bit AVIF |
 | `--max-nits N` | Hard-limit peak luminance to N nits before encoding. Default: no limit |
+| `--black-point N\|auto` | Remove a raised black floor of N nits (default **40**; `0` = off; `auto` = estimate per image from the darkest 0.1% of pixels) |
+| `--suffix S` | Append S to output file names, e.g. `-bp30`, to compare settings side by side |
 | `--force` | Re-convert files whose outputs already exist (by default they are skipped) |
 
 `IMG_001.jxr` becomes `IMG_001.heic`, `IMG_001.avif` and `IMG_001-sdr-preview.png`. The tool shows `[3 of 12]`-style progress and each image's MaxCLL/MaxFALL. A file that fails to decode is reported and skipped, and a summary is printed at the end (the exit code is 1 if anything failed).
@@ -68,9 +70,16 @@ The conversion for scRGB input:
 2. Multiply by 80 to get nits.
 3. Convert Rec.709 to Rec.2020 with the BT.2087 matrix.
 4. Clamp negatives to 0, and apply the `--max-nits` limit if one is given.
-5. Compute MaxCLL (brightest channel of any pixel) and MaxFALL (frame average of each pixel's max channel), in nits.
-6. Apply the ST 2084 inverse EOTF (normalised to 10,000 nits).
-7. Quantize to 10 bits only in the encoder.
+5. **Black point** (on by default, see below): `L' = max(0, L − B) × 10000 / (10000 − B)` per channel, in linear light.
+6. Compute MaxCLL (brightest channel of any pixel) and MaxFALL (frame average of each pixel's max channel), in nits.
+7. Apply the ST 2084 inverse EOTF (normalised to 10,000 nits).
+8. Quantize to 10 bits only in the encoder.
+
+### Black point correction
+
+Xbox HDR captures come out with a raised black floor. In the GTA VI sample, the darkest objects in the scene (tyres, the grille, the shadow under the car) are stored at about 45–60 nits, and almost nothing is below about 40 nits. The console's own SDR rendering shows the same veil, so this is in the saved file, not caused by decoding. It looks like a bug in how the capture is saved.
+
+By default `hdr-convert` subtracts 40 nits in linear light and rescales so that 10,000 nits stays fixed; a 1939-nit highlight ends up at about 1907 nits. This is a deliberate correction, not a pure conversion. Use `--black-point 0` to get the stored signal unchanged. The default of 40 is provisional, pending a visual comparison on an HDR phone.
 
 ### Supported pixel formats
 

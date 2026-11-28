@@ -7,20 +7,36 @@ const hdr = require('./hdr');
 const { analyzeIcc } = require('./jxrmeta');
 const { convertFrame, ensureHelper, hasAvifenc } = require('./convert');
 
-const USAGE = `usage: hdr-convert <input-folder> [--out ./out] [--avif] [--max-nits N] [--force]
+// Xbox captures come out with a raised black floor (darkest objects ~40-60
+// nits). This much is removed by default; --black-point 0 disables it.
+const DEFAULT_BLACK_POINT = 40;
 
-  --out DIR       output folder (default: ./out)
-  --avif          also write 10-bit AVIF (needs avifenc: brew install libavif)
-  --max-nits N    hard-limit peak luminance to N nits before encoding (default: no limit)
-  --force         re-convert files whose outputs already exist`;
+const USAGE = `usage: hdr-convert <input-folder> [--out ./out] [--avif] [--max-nits N]
+                   [--black-point N|auto] [--suffix S] [--force]
+
+  --out DIR            output folder (default: ./out)
+  --avif               also write 10-bit AVIF (needs avifenc: brew install libavif)
+  --max-nits N         hard-limit peak luminance to N nits before encoding (default: no limit)
+  --black-point N      remove a raised black floor of N nits, in linear light
+                       (default: ${DEFAULT_BLACK_POINT}; 0 = off; auto = estimate per image)
+  --suffix S           append S to output names (e.g. -bp30)
+  --force              re-convert files whose outputs already exist`;
 
 function parseArgs(argv) {
-  const o = { out: 'out', avif: false, maxNits: null, force: false, input: null };
+  const o = { out: 'out', avif: false, maxNits: null, blackPoint: DEFAULT_BLACK_POINT, suffix: '', force: false, input: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--out') o.out = argv[++i];
     else if (a === '--avif') o.avif = true;
     else if (a === '--force') o.force = true;
+    else if (a === '--suffix') o.suffix = argv[++i] ?? '';
+    else if (a === '--black-point') {
+      const v = argv[++i];
+      o.blackPoint = v === 'auto' ? 'auto' : Number(v);
+      if (o.blackPoint !== 'auto' && !(o.blackPoint >= 0 && o.blackPoint < 10000)) {
+        throw new Error('--black-point needs a number of nits (0-9999) or "auto"');
+      }
+    }
     else if (a === '--max-nits') {
       o.maxNits = Number(argv[++i]);
       if (!(o.maxNits > 0)) throw new Error('--max-nits needs a positive number');
@@ -51,7 +67,7 @@ async function main() {
 
   for (const [i, file] of files.entries()) {
     const tag = `[${i + 1} of ${files.length}]`;
-    const base = path.join(opts.out, path.basename(file, path.extname(file)));
+    const base = path.join(opts.out, path.basename(file, path.extname(file)) + opts.suffix);
     const wanted = [`${base}.heic`, `${base}-sdr-preview.png`, ...(opts.avif ? [`${base}.avif`] : [])];
     if (!opts.force && wanted.every((f) => fs.existsSync(f))) {
       console.log(`${tag} ${file}: already converted, skipping`);
@@ -66,7 +82,7 @@ async function main() {
       const r = convertFrame(frame, base, opts);
       console.log(`${tag} ${file}: ${frame.width}x${frame.height}, ${frame.format} -> ` +
         `${Object.values(r.written).map((p) => path.basename(p)).join(', ')} ` +
-        `| MaxCLL ${Math.round(r.maxCLL)} nits, MaxFALL ${Math.round(r.maxFALL)} nits ` +
+        `| black point ${r.blackPoint.toFixed(1)} nits, MaxCLL ${Math.round(r.maxCLL)} nits, MaxFALL ${Math.round(r.maxFALL)} nits ` +
         `(${((Date.now() - t0) / 1000).toFixed(1)}s)`);
       summary.converted.push(file);
     } catch (e) {

@@ -143,62 +143,72 @@ function pqDecode(e) {
   return 10000 * Math.pow(Math.max(ep - PQ.c1, 0) / (PQ.c2 - PQ.c3 * ep), 1 / PQ.m1);
 }
 
-/**
- * scRGB linear -> Rec.2020 nits -> (optional peak limit) -> PQ.
- * Returns PQ RGBA float32 (alpha 1), Rec.2020 nits RGB, and MaxCLL/MaxFALL.
- */
-function scrgbToPQ2020(frame, { maxNits = null } = {}) {
+/** scRGB linear -> Rec.2020 absolute nits (RGB), negatives clamped to 0. */
+function scrgbToNits2020(frame) {
   const n = frame.width * frame.height;
   const src = frame.scrgb;
-  const pq = new Float32Array(n * 4);
   const nits = new Float32Array(n * 3);
-  let maxCLL = 0;
-  let sumMax = 0;
   const m = M709_2020;
-  const limit = maxNits && maxNits > 0 ? Math.min(maxNits, 10000) : 10000;
   for (let p = 0; p < n; p++) {
-    const r = src[p * 3] * SCRGB_NITS;
-    const g = src[p * 3 + 1] * SCRGB_NITS;
-    const b = src[p * 3 + 2] * SCRGB_NITS;
-    let R = m[0] * r + m[1] * g + m[2] * b;
-    let G = m[3] * r + m[4] * g + m[5] * b;
-    let B = m[6] * r + m[7] * g + m[8] * b;
-    R = Math.min(Math.max(R, 0), limit);
-    G = Math.min(Math.max(G, 0), limit);
-    B = Math.min(Math.max(B, 0), limit);
-    nits[p * 3] = R; nits[p * 3 + 1] = G; nits[p * 3 + 2] = B;
-    const mx = Math.max(R, G, B);
-    if (mx > maxCLL) maxCLL = mx;
-    sumMax += mx;
-    pq[p * 4] = pqEncode(R);
-    pq[p * 4 + 1] = pqEncode(G);
-    pq[p * 4 + 2] = pqEncode(B);
-    pq[p * 4 + 3] = 1;
+    const r = src[p * 3] * SCRGB_NITS, g = src[p * 3 + 1] * SCRGB_NITS, b = src[p * 3 + 2] * SCRGB_NITS;
+    nits[p * 3] = Math.max(m[0] * r + m[1] * g + m[2] * b, 0);
+    nits[p * 3 + 1] = Math.max(m[3] * r + m[4] * g + m[5] * b, 0);
+    nits[p * 3 + 2] = Math.max(m[6] * r + m[7] * g + m[8] * b, 0);
   }
-  return { pq, nits, maxCLL, maxFALL: n ? sumMax / n : 0 };
+  return nits;
+}
+
+/** Rec.2020 PQ code values (0..1) -> absolute nits. */
+function pq2020ToNits(frame) {
+  const src = frame.pq;
+  const nits = new Float32Array(src.length);
+  for (let i = 0; i < src.length; i++) nits[i] = pqDecode(src[i]);
+  return nits;
 }
 
 /**
- * Rec.2020 PQ input: pass the code values through. Only pixels above
- * --max-nits are changed (clamped in nits and re-encoded).
+ * Black point to remove, in nits: 0.1th percentile of each pixel's darkest
+ * channel (so a few stray black pixels don't pin it to 0).
  */
-function pq2020ToSignal(frame, { maxNits = null } = {}) {
-  const n = frame.width * frame.height;
-  const src = frame.pq;
+function autoBlackPoint(nits, percentile = 0.001) {
+  const hist = new Uint32Array(4096);
+  const n = nits.length / 3;
+  for (let p = 0; p < n; p++) {
+    const mn = Math.min(nits[p * 3], nits[p * 3 + 1], nits[p * 3 + 2]);
+    hist[Math.min(4095, Math.floor(pqEncode(mn) * 4095))]++;
+  }
+  let acc = 0;
+  for (let i = 0; i < 4096; i++) { acc += hist[i]; if (acc >= percentile * n) return pqDecode(i / 4095); }
+  return 0;
+}
+
+/**
+ * Nits -> final PQ signal. Steps, in order:
+ *  1. black point: L' = max(0, L - B) * 10000 / (10000 - B), per channel in
+ *     linear light (removes a constant veil; 10,000 nits stays 10,000 and a
+ *     2000-nit highlight moves down by ~B)
+ *  2. --max-nits hard limit
+ *  3. MaxCLL / MaxFALL, ST 2084 encode
+ * With blackPoint 0 and no limit, PQ input is passed through unchanged.
+ */
+function finalizeSignal(nitsIn, srcPQ, { maxNits = null, blackPoint = 0 } = {}) {
+  const n = nitsIn.length / 3;
   const pq = new Float32Array(n * 4);
   const nits = new Float32Array(n * 3);
   const limit = maxNits && maxNits > 0 ? Math.min(maxNits, 10000) : 10000;
-  const limitPQ = pqEncode(limit);
+  const B = Math.min(Math.max(blackPoint || 0, 0), 9999);
+  const k = 10000 / (10000 - B);
+  const passthrough = srcPQ && B === 0 && limit === 10000;
   let maxCLL = 0, sumMax = 0;
   for (let p = 0; p < n; p++) {
     let mx = 0;
     for (let c = 0; c < 3; c++) {
-      let e = src[p * 3 + c];
-      if (e > limitPQ) e = limitPQ;
-      const l = pqDecode(e);
-      pq[p * 4 + c] = e;
-      nits[p * 3 + c] = l;
-      if (l > mx) mx = l;
+      let L = nitsIn[p * 3 + c];
+      if (B > 0) L = Math.max(L - B, 0) * k;
+      if (L > limit) L = limit;
+      nits[p * 3 + c] = L;
+      pq[p * 4 + c] = passthrough ? srcPQ[p * 3 + c] : pqEncode(L);
+      if (L > mx) mx = L;
     }
     pq[p * 4 + 3] = 1;
     if (mx > maxCLL) maxCLL = mx;
@@ -207,10 +217,22 @@ function pq2020ToSignal(frame, { maxNits = null } = {}) {
   return { pq, nits, maxCLL, maxFALL: n ? sumMax / n : 0 };
 }
 
-/** Frame (scrgb or pq2020) -> PQ signal + stats. */
-function frameToSignal(frame, opts) {
-  return frame.kind === 'pq2020' ? pq2020ToSignal(frame, opts) : scrgbToPQ2020(frame, opts);
+/**
+ * Frame (scrgb or pq2020) -> PQ signal + stats.
+ * opts.blackPoint: nits to remove, or 'auto'. The value used is returned.
+ */
+function frameToSignal(frame, opts = {}) {
+  const isPQ = frame.kind === 'pq2020';
+  const nits = isPQ ? pq2020ToNits(frame) : scrgbToNits2020(frame);
+  const blackPoint = opts.blackPoint === 'auto' ? autoBlackPoint(nits) : Number(opts.blackPoint || 0);
+  const sig = finalizeSignal(nits, isPQ ? frame.pq : null, { ...opts, blackPoint });
+  sig.blackPoint = blackPoint;
+  return sig;
 }
+
+/** Back-compat helpers used by tests. */
+const scrgbToPQ2020 = (frame, opts) => frameToSignal(frame, { blackPoint: 0, ...opts });
+const pq2020ToSignal = (frame, opts) => frameToSignal(frame, { blackPoint: 0, ...opts });
 
 // ---------- SDR preview tone map ----------
 
@@ -318,6 +340,6 @@ function pqPNG16(width, height, pqRGBA) {
 }
 
 module.exports = {
-  toLinearScRGB, toFrame, fromRGB101010PQ, scrgbToPQ2020, pq2020ToSignal, frameToSignal, pqEncode, pqDecode, sdrPreview, encodePNG, pqPNG16,
+  toLinearScRGB, toFrame, fromRGB101010PQ, scrgbToPQ2020, pq2020ToSignal, frameToSignal, autoBlackPoint, pqEncode, pqDecode, sdrPreview, encodePNG, pqPNG16,
   describeFormat, M709_2020, SCRGB_NITS, halfTable,
 };

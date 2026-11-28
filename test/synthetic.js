@@ -91,6 +91,23 @@ try {
   check(Math.abs(sig.maxCLL - 1000) < 0.5 && Math.abs(sig.pq[2] - 100 / 1023) < 1e-7, 'PQ pass-through unchanged below --max-nits, clamped above');
 }
 
+// Black point: removes a constant veil in linear light, keeps 10,000 nits fixed.
+{
+  const frame = { kind: 'pq2020', width: 3, height: 1,
+    pq: Float32Array.from([40, 40, 40, 100, 50, 40, 1000, 1000, 1000].map(hdr.pqEncode)) };
+  const s = hdr.frameToSignal(frame, { blackPoint: 40 });
+  const got = Array.from(s.nits, (v) => +v.toFixed(2));
+  const k = 10000 / 9960;
+  const want = [0, 0, 0, 60 * k, 10 * k, 0, 960 * k, 960 * k, 960 * k].map((v) => +v.toFixed(2));
+  check(got.join() === want.join(), `--black-point 40: ${got.join(', ')}`);
+  const pass = hdr.frameToSignal(frame, { blackPoint: 0 });
+  check(pass.pq.filter((_, i) => i % 4 !== 3).every((v, i) => v === frame.pq[i]), '--black-point 0 leaves PQ input untouched');
+  const veiled = { kind: 'pq2020', width: 1000, height: 1, pq: new Float32Array(3000) };
+  for (let i = 0; i < 1000; i++) veiled.pq.fill(hdr.pqEncode(50 + i), i * 3, i * 3 + 3);
+  const auto = hdr.frameToSignal(veiled, { blackPoint: 'auto' }).blackPoint;
+  check(auto > 48 && auto < 52, `--black-point auto finds the 50-nit floor (${auto.toFixed(1)})`);
+}
+
 // Real decoder rejects garbage cleanly.
 (async () => {
   const codec = await require('jpegxr')();
