@@ -1,5 +1,5 @@
 'use strict';
-// hdr-convert <input-folder> [--out ./out] [--avif] [--max-nits N] [--force]
+// hdr-convert <input-folder> [--out ./out] [--avif] [--black-point N|auto] [--max-nits N] [--force]
 
 const fs = require('fs');
 const path = require('path');
@@ -9,28 +9,31 @@ const { convertFrame, ensureHelper, hasAvifenc } = require('./convert');
 
 // Xbox captures come out with a raised black floor (darkest objects ~40-60
 // nits). This much is removed by default; --black-point 0 disables it.
-// 55 was picked by comparing a 0-55 series on an HDR iPhone against the game.
-const DEFAULT_BLACK_POINT = 55;
+// 60 was picked by comparing a 0-60 series on an HDR iPhone against the game.
+const DEFAULT_BLACK_POINT = 60;
 
-const USAGE = `usage: hdr-convert <input-folder> [--out ./out] [--avif] [--max-nits N]
-                   [--black-point N|auto] [--suffix S] [--force]
+// Settings each output was made with, so re-running with a different
+// --black-point / --max-nits re-converts instead of skipping.
+const MANIFEST = '.hdr-convert.json';
+
+const USAGE = `usage: hdr-convert <input-folder> [--out ./out] [--avif] [--black-point N|auto] [--max-nits N]
 
   --out DIR            output folder (default: ./out)
   --avif               also write 10-bit AVIF (needs avifenc: brew install libavif)
   --max-nits N         hard-limit peak luminance to N nits before encoding (default: no limit)
   --black-point N      remove a raised black floor of N nits, in linear light
                        (default: ${DEFAULT_BLACK_POINT}; 0 = off; auto = estimate per image)
-  --suffix S           append S to output names (e.g. -bp30)
-  --force              re-convert files whose outputs already exist`;
+  --force              re-convert even if outputs are up to date
+
+Files already converted from the same source with the same settings are skipped.`;
 
 function parseArgs(argv) {
-  const o = { out: 'out', avif: false, maxNits: null, blackPoint: DEFAULT_BLACK_POINT, suffix: '', force: false, input: null };
+  const o = { out: 'out', avif: false, maxNits: null, blackPoint: DEFAULT_BLACK_POINT, force: false, input: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--out') o.out = argv[++i];
     else if (a === '--avif') o.avif = true;
     else if (a === '--force') o.force = true;
-    else if (a === '--suffix') o.suffix = argv[++i] ?? '';
     else if (a === '--black-point') {
       const v = argv[++i];
       o.blackPoint = v === 'auto' ? 'auto' : Number(v);
@@ -63,15 +66,26 @@ async function main() {
   const files = fs.readdirSync(opts.input).filter((f) => /\.jxr$/i.test(f)).sort();
   if (!files.length) { console.log(`no .jxr files in ${opts.input}`); return; }
 
+  const manifestPath = path.join(opts.out, MANIFEST);
+  let manifest = {};
+  try { manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); } catch { /* none yet */ }
+  const settings = { blackPoint: opts.blackPoint, maxNits: opts.maxNits };
+
   const codec = await require('jpegxr')();
   const summary = { converted: [], skipped: [], failed: [] };
 
   for (const [i, file] of files.entries()) {
     const tag = `[${i + 1} of ${files.length}]`;
-    const base = path.join(opts.out, path.basename(file, path.extname(file)) + opts.suffix);
+    const base = path.join(opts.out, path.basename(file, path.extname(file)));
     const wanted = [`${base}.heic`, `${base}-sdr-preview.png`, ...(opts.avif ? [`${base}.avif`] : [])];
-    if (!opts.force && wanted.every((f) => fs.existsSync(f))) {
-      console.log(`${tag} ${file}: already converted, skipping`);
+    const st = fs.statSync(path.join(opts.input, file));
+    const key = { ...settings, size: st.size, mtimeMs: Math.round(st.mtimeMs) };
+    const prev = manifest[file];
+    // Up to date only if the same source + settings produced every output we want now.
+    const upToDate = prev && JSON.stringify(prev.key) === JSON.stringify(key) &&
+      wanted.every((f) => (prev.outputs || []).includes(path.basename(f)) && fs.existsSync(f));
+    if (!opts.force && upToDate) {
+      console.log(`${tag} ${file}: already converted with these settings, skipping`);
       summary.skipped.push(file);
       continue;
     }
@@ -85,6 +99,8 @@ async function main() {
         `${Object.values(r.written).map((p) => path.basename(p)).join(', ')} ` +
         `| black point ${r.blackPoint.toFixed(1)} nits, MaxCLL ${Math.round(r.maxCLL)} nits, MaxFALL ${Math.round(r.maxFALL)} nits ` +
         `(${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+      manifest[file] = { key, outputs: Object.values(r.written).map((p) => path.basename(p)) };
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
       summary.converted.push(file);
     } catch (e) {
       console.error(`${tag} ${file}: FAILED - ${e.stderr ? e.stderr.toString().trim() || e.message : e.message}`);

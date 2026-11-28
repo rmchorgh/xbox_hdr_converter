@@ -41,7 +41,7 @@ The Swift helper (`bin/hdrenc`) is compiled automatically on first run.
 ```
 
 ```
-./hdr-convert <input-folder> [--out ./out] [--avif] [--max-nits N] [--force]
+./hdr-convert <input-folder> [--out ./out] [--avif] [--black-point N|auto] [--max-nits N]
 ```
 
 | Option | Meaning |
@@ -49,11 +49,12 @@ The Swift helper (`bin/hdrenc`) is compiled automatically on first run.
 | `--out DIR` | Output folder (default `./out`) |
 | `--avif` | Also write a 10-bit AVIF |
 | `--max-nits N` | Hard-limit peak luminance to N nits before encoding. Default: no limit |
-| `--black-point N\|auto` | Remove a raised black floor of N nits (default **55**; `0` = off; `auto` = estimate per image from the darkest 0.1% of pixels) |
-| `--suffix S` | Append S to output file names, e.g. `-bp30`, to compare settings side by side |
-| `--force` | Re-convert files whose outputs already exist (by default they are skipped) |
+| `--black-point N\|auto` | Remove a raised black floor of N nits (default **60**; `0` = off; `auto` = estimate per image from the darkest 0.1% of pixels) |
+| `--force` | Re-convert even if the outputs are up to date (rarely needed) |
 
 `IMG_001.jxr` becomes `IMG_001.heic`, `IMG_001.avif` and `IMG_001-sdr-preview.png`. The tool shows `[3 of 12]`-style progress and each image's MaxCLL/MaxFALL. A file that fails to decode is reported and skipped, and a summary is printed at the end (the exit code is 1 if anything failed).
+
+A file is skipped only if it was already converted from the same source with the same settings. If you change `--black-point` or `--max-nits`, or add `--avif`, just run the command again and the files are re-converted.
 
 ## How it works
 
@@ -79,9 +80,9 @@ The conversion for scRGB input:
 
 Xbox HDR captures come out with a raised black floor. In the GTA VI sample, the darkest objects in the scene (tyres, the grille, the shadow under the car) are stored at about 45–60 nits, and almost nothing is below about 40 nits. The console's own SDR rendering shows the same veil, so this is in the saved file, not caused by decoding. It looks like a bug in how the capture is saved.
 
-By default `hdr-convert` subtracts 55 nits in linear light and rescales so that 10,000 nits stays fixed; a 1939-nit highlight ends up at about 1894 nits. This is a deliberate correction, not a pure conversion. Use `--black-point 0` to get the stored signal unchanged.
+By default `hdr-convert` subtracts 60 nits in linear light and rescales so that 10,000 nits stays fixed; a 1939-nit highlight ends up at about 1890 nits. This is a deliberate correction, not a pure conversion. Use `--black-point 0` to get the stored signal unchanged.
 
-The default of 55 was chosen by eye. A series from 0 to 55 nits was viewed on an HDR iPhone, and 55 was the closest match to how the game looks in play. It has only been checked against this one capture.
+The default of 60 was chosen by eye. A series from 0 to 60 nits was viewed on an HDR iPhone, and 60 was the closest match to how the game looks in play. At 60, about 1.5% of the pixels in the sample (the deepest shadows) become pure black. It has only been checked against this one capture.
 
 ### Supported pixel formats
 
